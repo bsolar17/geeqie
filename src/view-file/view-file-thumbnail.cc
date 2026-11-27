@@ -294,9 +294,10 @@ FileData *vf_thumbnail_next(ViewFile *vf)
 
 gsize vf_thumbnail_max_loads()
 {
-	// Thumbnails decode in the image loader thread pool. Leave cores for the
-	// main image and the interface; cached thumbnails need little CPU.
-	static const gsize max_loads = std::clamp<gsize>(g_get_num_processors() / 2, 2, 8);
+	// Thumbnails decode in the image loader thread pool. Generating them yields
+	// to the main image, and cached thumbnails need little CPU, so leave just
+	// two cores for the main image and the interface.
+	static const gsize max_loads = std::clamp<gint>(static_cast<gint>(g_get_num_processors()) - 2, 2, 8);
 	return max_loads;
 }
 
