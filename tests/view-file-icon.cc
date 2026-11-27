@@ -17,6 +17,7 @@
 #include "filedata.h"
 #include "filefilter.h"
 #include "options.h"
+#include "thumb-standard.h"
 #include "thumb.h"
 #include "view-file.h"
 #include "view-file/view-file-icon.h"
@@ -345,6 +346,7 @@ TEST(FileIconView, DISABLED_ThumbnailLoadingBenchmark)
 	measure("cold", [&]() { ASSERT_TRUE(vf_set_fd(vf, dir_fd)); });
 
 	// The thumbnails are now cached on disk; drop them from memory only.
+	thumb_std_wait_for_saves();
 	measure("warm", [&]()
 		{
 		vf_thumb_stop(vf);

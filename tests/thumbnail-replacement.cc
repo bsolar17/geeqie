@@ -140,6 +140,8 @@ protected:
 		EXPECT_TRUE(result.done);
 		EXPECT_FALSE(result.failed);
 		thumb_loader_std_free(loader);
+		// Cache files are written in the background.
+		thumb_std_wait_for_saves();
 	}
 
 	gchar *directory = nullptr;
@@ -342,6 +344,8 @@ TEST_F(ThumbnailReplacement, MovingCachedThumbnailsPreservesGroupingWithoutScann
 		}
 	EXPECT_FALSE(g_file_test(cache_path, G_FILE_TEST_EXISTS));
 	EXPECT_FALSE(g_file_test(large_source, G_FILE_TEST_EXISTS));
+	// The moved thumbnails are written in the background.
+	thumb_std_wait_for_saves();
 	EXPECT_EQ(unrelated->size, 0);
 	EXPECT_FALSE(image->disable_grouping);
 	EXPECT_FALSE(sidecar->disable_grouping);
