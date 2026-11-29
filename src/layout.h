@@ -169,6 +169,9 @@ GtkBuilder *builder;
 	WindowPlacement restore_placement; /**< Placement applied when the window is mapped */
 	gboolean main_window_was_maximized; /**< Last observed maximized state outside main-window fullscreen */
 	gboolean main_window_was_fullscreen; /**< Last observed main-window fullscreen state */
+	GtkWidget *folder_pane;            /**< Paned between shortcuts and folders, weak pointer */
+	guint restore_dividers_id;         /**< Tick callback applying the divider ratios of restore_placement */
+	gint64 restore_dividers_end;       /**< Frame time when restore_dividers_id stops, 0 before its first frame */
 	GtkWidget *scrolled_window;
 
 	/* menus, path selector */

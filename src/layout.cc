@@ -24,6 +24,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <string>
 #include <utility>
@@ -801,6 +802,8 @@ static GtkWidget *layout_tool_setup(LayoutWindow *lw)
 	DEBUG_NAME(scd);
 
 	gtk_paned_set_start_child(GTK_PANED(box_folders), scd);
+
+	g_set_weak_pointer(&lw->folder_pane, box_folders);
 
 	gtk_paned_set_position(GTK_PANED(box_folders), lw->options.folder_window.vdivider_pos);
 
@@ -3039,6 +3042,34 @@ void layout_show_config_window(LayoutWindow *lw)
  *-----------------------------------------------------------------------------
  */
 
+/** @return The size of a paned along its orientation */
+static gint paned_get_size(GtkWidget *paned)
+{
+	return gtk_orientable_get_orientation(GTK_ORIENTABLE(paned)) == GTK_ORIENTATION_HORIZONTAL ? gtk_widget_get_width(paned) : gtk_widget_get_height(paned);
+}
+
+/** @return The divider position of a paned as a fraction of its size, or -1 when it has no size */
+static gdouble paned_get_ratio(GtkWidget *paned)
+{
+	if (!paned) return -1.0;
+
+	const gint size = paned_get_size(paned);
+	if (size <= 0) return -1.0;
+
+	return std::clamp(static_cast<gdouble>(gtk_paned_get_position(GTK_PANED(paned))) / size, 0.0, 1.0);
+}
+
+static void paned_set_ratio(GtkWidget *paned, gdouble ratio)
+{
+	if (!paned || ratio < 0.0) return;
+
+	const gint size = paned_get_size(paned);
+	if (size <= 0) return;
+
+	const auto position = static_cast<gint>(std::lround(ratio * size));
+	if (position != gtk_paned_get_position(GTK_PANED(paned))) gtk_paned_set_position(GTK_PANED(paned), position);
+}
+
 /**
  * @brief Records the placement of a main window on the monitor it is on.
  *
@@ -3057,6 +3088,14 @@ static void layout_record_placement(LayoutWindow *lw, gboolean fullscreen)
 	window_placement_set_monitor(placement, monitor.c_str());
 	placement.rect = {x, y, main_window.rect.width, main_window.rect.height};
 	placement.maximized = main_window.maximized;
+	/* While restoring, the panes do not have their restored proportions yet */
+	const auto divider_ratio = [lw](GtkWidget *paned, gdouble restored_ratio)
+	{
+		return lw->restore_dividers_id && restored_ratio >= 0.0 ? restored_ratio : paned_get_ratio(paned);
+	};
+	placement.hdivider_ratio = divider_ratio(lw->h_pane, lw->restore_placement.hdivider_ratio);
+	placement.vdivider_ratio = divider_ratio(lw->v_pane, lw->restore_placement.vdivider_ratio);
+	placement.folder_divider_ratio = divider_ratio(lw->folder_pane, lw->restore_placement.folder_divider_ratio);
 
 	window_placement_preserve_normal_state(placement, main_window.placements, fullscreen);
 
@@ -3179,6 +3218,8 @@ void layout_free(LayoutWindow *lw)
 		lw->tools = nullptr;
 		}
 	g_object_set_data(G_OBJECT(lw->window), "layout-window", nullptr);
+	if (lw->restore_dividers_id) gtk_widget_remove_tick_callback(lw->window, lw->restore_dividers_id);
+	g_clear_weak_pointer(&lw->folder_pane);
 	gtk_window_destroy(GTK_WINDOW(lw->window));
 
 	if (lw->split_image_sizegroup) g_object_unref(lw->split_image_sizegroup);
@@ -3231,6 +3272,35 @@ static void layout_window_state_changed_cb(GObject *object, GParamSpec *, gpoint
 		}
 }
 
+/** Time after mapping during which the window may still change size from restoring its placement */
+constexpr gint64 RESTORE_DIVIDERS_DURATION = G_USEC_PER_SEC;
+
+/**
+ * @brief Applies the divider ratios of the restored placement while the window settles.
+ *
+ * Divider positions in pixels only fit the size they were saved at. The
+ * window gets its final size only some frames after it is mapped, when it
+ * has been moved to another monitor and maximized, so the ratios are applied
+ * on every frame for a short while. Later size changes keep the proportions
+ * because both children of the panes resize.
+ */
+static gboolean layout_window_restore_dividers_cb(GtkWidget *, GdkFrameClock *frame_clock, gpointer data)
+{
+	auto *lw = static_cast<LayoutWindow *>(data);
+	const gint64 now = gdk_frame_clock_get_frame_time(frame_clock);
+
+	if (lw->restore_dividers_end == 0) lw->restore_dividers_end = now + RESTORE_DIVIDERS_DURATION;
+
+	paned_set_ratio(lw->h_pane, lw->restore_placement.hdivider_ratio);
+	paned_set_ratio(lw->v_pane, lw->restore_placement.vdivider_ratio);
+	paned_set_ratio(lw->folder_pane, lw->restore_placement.folder_divider_ratio);
+
+	if (now < lw->restore_dividers_end) return G_SOURCE_CONTINUE;
+
+	lw->restore_dividers_id = 0;
+	return G_SOURCE_REMOVE;
+}
+
 /**
  * @brief Moves a main window to its placement, then restores its maximized and fullscreen state.
  *
@@ -3249,6 +3319,12 @@ static void layout_window_restore_placement_cb(GtkWidget *widget, gpointer data)
 
 	if (placement.maximized) gtk_window_maximize(GTK_WINDOW(widget));
 	if (lw->options.main_window.fullscreen) gtk_window_fullscreen(GTK_WINDOW(widget));
+
+	if (placement.hdivider_ratio >= 0.0 || placement.vdivider_ratio >= 0.0 || placement.folder_divider_ratio >= 0.0)
+		{
+		lw->restore_dividers_end = 0;
+		lw->restore_dividers_id = gtk_widget_add_tick_callback(widget, layout_window_restore_dividers_cb, lw, nullptr);
+		}
 }
 
 static gboolean move_window_to_workspace_cb(gpointer data)
