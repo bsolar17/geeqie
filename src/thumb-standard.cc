@@ -72,6 +72,11 @@ enum {
 	THUMB_SIZE_LARGE =  256
 };
 
+/* Fast compression: saving with the default level took longer than decoding
+ * the image, for cache files only about 15% smaller.
+ */
+constexpr const gchar *thumb_png_compression = "3";
+
 #define THUMB_MARKER_URI    "tEXt::Thumb::URI"
 #define THUMB_MARKER_MTIME  "tEXt::Thumb::MTime"
 #define THUMB_MARKER_SIZE   "tEXt::Thumb::Size"
@@ -345,6 +350,7 @@ static void thumb_loader_std_save(ThumbLoaderStd *tl, GdkPixbuf *pixbuf)
 		const std::string mark_size = std::to_string(static_cast<unsigned long long>(tl->source_size));
 		g_autofree gchar *pathl = path_from_utf8(tmp_path);
 		success = gdk_pixbuf_save(pixbuf, pathl, "png", nullptr,
+		                          "compression", thumb_png_compression,
 		                          THUMB_MARKER_URI, mark_uri,
 		                          THUMB_MARKER_MTIME, mark_mtime.c_str(),
 		                          THUMB_MARKER_SIZE, mark_size.c_str(),
