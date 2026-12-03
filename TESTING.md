@@ -179,6 +179,32 @@ The Geeqie functional tests rely on `xvfb` in order to be able to start the app
 in a standard way without requiring access to a real X server on the test
 machine.  If `xvfb` is not present, these tests will not run.
 
+### Running the tests in a Linux container
+
+On systems without `xvfb`, such as macOS, or to keep test windows out of the
+desktop session, `tools/container-test.sh` builds Geeqie and runs the Meson
+test suites under `xvfb` inside a [Podman](https://podman.io/) container.  On
+macOS, create and start the Podman virtual machine once with:
+
+```text
+podman machine init
+podman machine start
+```
+
+Then run the script from anywhere in the source tree.  Any arguments are
+passed to `meson test`:
+
+```text
+tools/container-test.sh
+tools/container-test.sh --suite unit
+```
+
+The default image mirrors the upstream CI job `Check-Build-Most-Options`:
+Ubuntu 26.04 with the same packages, Python 3.10 and Meson 1.3.2.  Set
+`DISTRO=debian` to use Debian testing instead, which has newer packages.  Each
+distribution builds into its own `build-linux-<distro>` directory.  The image is
+built on first use; set `REBUILD_IMAGE=1` to rebuild it with current packages.
+
 ### Basic test
 
 This just ensures that Geeqie will start.  It uses the `--version` flag to keep
