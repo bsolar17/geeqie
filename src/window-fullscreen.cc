@@ -23,6 +23,9 @@ struct CoverSize
 {
 	gint width;
 	gint height;
+	/** Position of the window, in GDK coordinates */
+	gint x;
+	gint y;
 };
 
 /**
@@ -136,6 +139,10 @@ bool window_fullscreen_cover(GtkWindow *window, GdkMonitor *monitor)
 		return false;
 		}
 
+	/* The window is placed at the bottom of the monitor, below any camera housing strip */
+	cover_size->x = geometry.x;
+	cover_size->y = geometry.y + geometry.height - cover_size->height;
+
 	g_object_set_data_full(G_OBJECT(window), COVER_SIZE_KEY, cover_size, g_free);
 	g_signal_connect(gtk_native_get_surface(GTK_NATIVE(window)), "compute-size",
 	                 G_CALLBACK(cover_compute_size_cb), window);
@@ -169,6 +176,72 @@ void window_fullscreen_uncover(GtkWindow *window)
 	window_fullscreen_macos_uncover(window_get_native(window));
 #else
 	(void)window;
+#endif
+}
+
+/**
+ * @brief Keep the anchor of a popover in a covering window inside the work area.
+ * @param popover A popover with a parent, about to be shown
+ *
+ * GDK places popovers on the monitor whose work area contains their anchor,
+ * and the work area does not grow when the menu bar and the Dock are hidden.
+ * On macOS, an anchor in their place finds no monitor, and GDK passes an
+ * uninitialized frame to AppKit, which aborts.
+ */
+void window_fullscreen_cover_fit_popover(GtkPopover *popover)
+{
+#ifdef GDK_WINDOWING_MACOS
+	GtkWidget *parent = gtk_widget_get_parent(GTK_WIDGET(popover));
+	if (!parent) return;
+
+	auto *window = GTK_WIDGET(gtk_widget_get_root(parent));
+	if (!GTK_IS_WINDOW(window) || !gtk_widget_get_realized(window)) return;
+
+	const auto *cover_size = static_cast<const CoverSize *>(g_object_get_data(G_OBJECT(window), COVER_SIZE_KEY));
+	if (!cover_size) return;
+
+	GdkSurface *surface = gtk_native_get_surface(GTK_NATIVE(window));
+	GdkMonitor *monitor = gdk_display_get_monitor_at_surface(gtk_widget_get_display(window), surface);
+	if (!GDK_IS_MACOS_MONITOR(monitor)) return;
+
+	GdkRectangle anchor;
+	if (!gtk_popover_get_pointing_to(popover, &anchor))
+		{
+		anchor = {0, 0, gtk_widget_get_width(parent), gtk_widget_get_height(parent)};
+		}
+
+	const graphene_point_t parent_point{static_cast<float>(anchor.x), static_cast<float>(anchor.y)};
+	graphene_point_t window_point;
+	if (!gtk_widget_compute_point(parent, window, &parent_point, &window_point)) return;
+
+	double surface_x;
+	double surface_y;
+	gtk_native_get_surface_transform(GTK_NATIVE(window), &surface_x, &surface_y);
+
+	const gint offset_x = cover_size->x + static_cast<gint>(surface_x);
+	const gint offset_y = cover_size->y + static_cast<gint>(surface_y);
+	const gint root_x = offset_x + static_cast<gint>(window_point.x);
+	const gint root_y = offset_y + static_cast<gint>(window_point.y);
+	const gint width = MAX(1, anchor.width);
+	const gint height = MAX(1, anchor.height);
+
+	GdkRectangle workarea;
+	gdk_macos_monitor_get_workarea(monitor, &workarea);
+
+	/* Keep at least one pixel of the anchor inside the work area */
+	const gint fitted_x = CLAMP(root_x, workarea.x - width + 1, workarea.x + workarea.width - 1);
+	const gint fitted_y = CLAMP(root_y, workarea.y - height + 1, workarea.y + workarea.height - 1);
+	if (fitted_x == root_x && fitted_y == root_y) return;
+
+	const graphene_point_t fitted_window_point{static_cast<float>(fitted_x - offset_x),
+	                                           static_cast<float>(fitted_y - offset_y)};
+	graphene_point_t fitted_point;
+	if (!gtk_widget_compute_point(window, parent, &fitted_window_point, &fitted_point)) return;
+
+	const GdkRectangle fitted{static_cast<gint>(fitted_point.x), static_cast<gint>(fitted_point.y), width, height};
+	gtk_popover_set_pointing_to(popover, &fitted);
+#else
+	(void)popover;
 #endif
 }
 

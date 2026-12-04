@@ -31,6 +31,7 @@
 #include "main-defines.h"
 #include "options.h"
 #include "ui-misc.h"
+#include "window-fullscreen.h"
 
 /*
  *-----------------------------------------------------------------------------
@@ -371,6 +372,8 @@ void popover_set_parent(GtkWidget *popover, GtkWidget *parent)
 
 void popover_popup(GtkWidget *popover)
 {
+	window_fullscreen_cover_fit_popover(GTK_POPOVER(popover));
+
 #if GTK_CHECK_VERSION(4, 22, 0)
 	GtkWidget *parent = gtk_widget_get_parent(popover);
 	if (parent && GTK_IS_POPOVER_BIN(parent))
