@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Headless Linux test environment on Debian testing: newer packages than
+# upstream CI, for an early look at upcoming distribution changes.
+# Used by tools/container-test.sh with DISTRO=debian.
+FROM docker.io/library/debian:testing-slim
+
+RUN apt-get update \
+	&& apt-get install -y --no-install-recommends \
+		build-essential ca-certificates file git lsb-release meson ninja-build pkg-config python3 \
+		gettext appstream desktop-file-utils libxml2-utils shellcheck bash-completion \
+		libgtk-4-bin \
+		xvfb xauth xdotool dbus dbus-x11 at-spi2-core librsvg2-common adwaita-icon-theme fonts-dejavu-core \
+		libgtk-4-dev libgtest-dev libgmock-dev \
+		libarchive-dev liblcms2-dev libdjvulibre-dev libexiv2-dev libopenexr-dev libimath-dev \
+		libcfitsio-dev libshumate-dev libheif-dev libopenjp2-7-dev libjpeg-dev libjxl-dev \
+		libraw-dev liblua5.3-dev libpoppler-glib-dev libspelling-1-dev libtiff-dev \
+		libavformat-dev libavutil-dev libffmpegthumbnailer-dev libwebp-dev \
+	&& rm -rf /var/lib/apt/lists/*
