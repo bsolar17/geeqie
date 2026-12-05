@@ -35,6 +35,9 @@ struct WindowPlacement
 	gchar monitor[WINDOW_PLACEMENT_MONITOR_SIZE]; /**< Identifier of the monitor, never empty */
 	GdkRectangle rect;                            /**< Unmaximized geometry; x and y are relative to the monitor's top-left corner */
 	gboolean maximized;
+	gdouble hdivider_ratio;                       /**< Main window horizontal divider as a fraction of its pane, negative when unknown */
+	gdouble vdivider_ratio;                       /**< Main window vertical divider as a fraction of its pane, negative when unknown */
+	gdouble folder_divider_ratio;                 /**< Divider between shortcuts and folders as a fraction of its pane, negative when unknown */
 };
 
 /**
