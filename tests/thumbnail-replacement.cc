@@ -10,12 +10,14 @@
 #include <memory>
 #include <string>
 
+#include <gdk/gdk.h>
 #include <glib/gstdio.h>
 
 #include "cache.h"
 #include "exif.h"
 #include "filedata.h"
 #include "filefilter.h"
+#include "image-load.h"
 #include "metadata.h"
 #include "options.h"
 #include "thumb-standard.h"
@@ -157,6 +159,32 @@ TEST_F(ThumbnailReplacement, MismatchedSizeRejectsCachedImageAndWritesCurrentSiz
 	g_autoptr(GdkPixbuf) cached = gdk_pixbuf_new_from_file(cache_path, nullptr);
 	ASSERT_NE(cached, nullptr);
 	EXPECT_STREQ(gdk_pixbuf_get_option(cached, "tEXt::Thumb::Size"), std::to_string(fd->size).c_str());
+}
+
+TEST_F(ThumbnailReplacement, CachedThumbnailsDoNotWaitForTheMainImage)
+{
+	const auto loader_priority = [](FileData *fd)
+	{
+		auto *loader = thumb_loader_std_new(128, 128);
+		thumb_loader_std_set_cache(loader, TRUE, FALSE, TRUE);
+		fd->format_class = FORMAT_CLASS_IMAGE;
+		EXPECT_TRUE(thumb_loader_std_start(loader, fd));
+		const gint priority = loader->il ? loader->il->idle_priority : G_MININT;
+		thumb_loader_std_free(loader);
+		return priority;
+	};
+
+	// Reading a cached thumbnail runs ahead of the main image but below redraw.
+	struct stat st{};
+	ASSERT_EQ(g_stat(path, &st), 0);
+	seed_cache(std::to_string(st.st_size).c_str());
+	auto cached = FileData::new_simple(path);
+	EXPECT_EQ(loader_priority(cached), GDK_PRIORITY_REDRAW + 1);
+
+	// Generating a thumbnail yields to the main image.
+	cache_remove_thumbnails(path);
+	auto uncached = FileData::new_simple(path);
+	EXPECT_EQ(loader_priority(uncached), G_PRIORITY_LOW);
 }
 
 TEST_F(ThumbnailReplacement, LegacyThumbnailWithoutSizeRemainsUsable)

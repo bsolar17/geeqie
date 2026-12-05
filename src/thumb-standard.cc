@@ -29,6 +29,7 @@
 #include <ctime>
 #include <string>
 
+#include <gdk/gdk.h>
 #include <glib-object.h>
 
 #include <config.h>
@@ -70,6 +71,11 @@ enum {
 	THUMB_SIZE_NORMAL = 128,
 	THUMB_SIZE_LARGE =  256
 };
+
+/* Fast compression: saving with the default level took longer than decoding
+ * the image, for cache files only about 15% smaller.
+ */
+constexpr const gchar *thumb_png_compression = "3";
 
 #define THUMB_MARKER_URI    "tEXt::Thumb::URI"
 #define THUMB_MARKER_MTIME  "tEXt::Thumb::MTime"
@@ -344,6 +350,7 @@ static void thumb_loader_std_save(ThumbLoaderStd *tl, GdkPixbuf *pixbuf)
 		const std::string mark_size = std::to_string(static_cast<unsigned long long>(tl->source_size));
 		g_autofree gchar *pathl = path_from_utf8(tmp_path);
 		success = gdk_pixbuf_save(pixbuf, pathl, "png", nullptr,
+		                          "compression", thumb_png_compression,
 		                          THUMB_MARKER_URI, mark_uri,
 		                          THUMB_MARKER_MTIME, mark_mtime.c_str(),
 		                          THUMB_MARKER_SIZE, mark_size.c_str(),
@@ -665,7 +672,12 @@ static void thumb_loader_std_progress_cb(ImageLoader *, gdouble percent, gpointe
 static gboolean thumb_loader_std_setup(ThumbLoaderStd *tl, FileData *fd)
 {
 	tl->il = image_loader_new(fd);
-	image_loader_set_priority(tl->il, G_PRIORITY_LOW);
+	/* Reading a cached thumbnail is quick, so it does not wait for the main image
+	 * and is shown promptly. Generating a thumbnail waits for the main image.
+	 * Cached thumbnails stay below redraw priority; otherwise their completions
+	 * keep the main loop busy and the view is not redrawn until all are done.
+	 */
+	image_loader_set_priority(tl->il, fd != tl->fd ? GDK_PRIORITY_REDRAW + 1 : G_PRIORITY_LOW);
 
 	// Decode enough detail for both the display and the standard cache. A square
 	// bound also accommodates EXIF orientations that exchange width and height.
